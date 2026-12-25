@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Navegador do Porto de Santos</title>
+<meta name="claude:search" content="Sistema navegável do Porto de Santos em Bootstrap: mapa com 55 hotspots clicáveis, filtros por carga, região, margem, tipo e contrato, ficha de cada terminal, tabela, indicadores, comparação, régua, passeio guiado e visões em 3D: aérea, drone, lateral, barco, simulação de manobra com rebocadores e prático, checklist das normas marítimas e visita técnica com relatório. Mapa azul-petróleo com painel lateral.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="css/estilo.css">
+<script>/* tema claro ou escuro, conforme o sistema da pessoa */
+{const r=document.documentElement,m=matchMedia('(prefers-color-scheme:dark)'),f=()=>{const t=r.dataset.theme||(m.matches?'dark':'light');if(r.dataset.bsTheme!==t)r.dataset.bsTheme=t};f();m.addEventListener('change',f);new MutationObserver(f).observe(r,{attributes:true,attributeFilter:['data-theme']})}</script>
+</head>
+<body>
+<header class="topo">
+  <button class="btn btn-topo d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#filtros" aria-label="Abrir filtros"><i class="bi bi-sliders"></i></button>
+  <h1>Navegador do Porto de Santos</h1>
+  <div class="busca"><i class="bi bi-search"></i><input id="busca" class="form-control" type="search" autocomplete="off" placeholder="Empresa, carga ou região" aria-label="Buscar empresa, carga ou região" role="combobox" aria-expanded="false" aria-controls="sugestoes"><div id="sugestoes" class="dropdown-menu" role="listbox"></div></div>
+  <nav class="nav nav-pills" aria-label="Visualização">
+    <button class="nav-link active" data-vista="mapa"><i class="bi bi-map"></i><span>Mapa</span></button>
+    <button class="nav-link" data-vista="tabela"><i class="bi bi-table"></i><span>Tabela</span></button>
+    <button class="nav-link" data-vista="indicadores"><i class="bi bi-bar-chart-line"></i><span>Indicadores</span></button>
+  </nav>
+  <button class="btn btn-topo" data-bs-toggle="modal" data-bs-target="#ajuda" aria-label="Ajuda e fontes"><i class="bi bi-question-circle"></i></button>
+</header>
+
+<div class="corpo">
+  <aside class="offcanvas-lg offcanvas-start lateral" id="filtros" tabindex="-1" aria-label="Filtros">
+    <div class="offcanvas-header d-lg-none"><h2 class="h5 m-0">Filtros</h2><button class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#filtros" aria-label="Fechar"></button></div>
+    <div class="offcanvas-body">
+      <div class="d-flex align-items-baseline justify-content-between mb-2"><p class="total m-0" aria-live="polite"><b id="total"></b> <span id="totalTxt"></span></p><button class="btn btn-link btn-sm p-0" id="limpar">Limpar filtros</button></div>
+      <fieldset id="fCarga"><legend>Carga ou atividade</legend></fieldset>
+      <fieldset><legend>Margem do canal</legend>
+        <div class="btn-group w-100" role="group">
+          <input type="radio" class="btn-check" name="margem" id="mT" value="" checked><label class="btn btn-outline-secondary" for="mT">Todas</label>
+          <input type="radio" class="btn-check" name="margem" id="mD" value="D"><label class="btn btn-outline-secondary" for="mD">Direita</label>
+          <input type="radio" class="btn-check" name="margem" id="mE" value="E"><label class="btn btn-outline-secondary" for="mE">Esquerda</label>
+        </div></fieldset>
+      <fieldset class="row g-2"><div class="col-6"><label class="form-label" for="regiao">Região</label><select id="regiao" class="form-select"><option value="">Todas</option></select></div>
+        <div class="col-6"><label class="form-label" for="tipo">Instalação</label><select id="tipo" class="form-select"><option value="">Todas</option></select></div></fieldset>
+      <fieldset><label class="form-label" for="contrato">Contrato</label><select id="contrato" class="form-select"><option value="">Qualquer situação</option><option value="venc">Vencido ou até 2028</option><option value="medio">De 2029 a 2038</option><option value="longo">Depois de 2038</option><option value="sem">Sem data informada</option></select>
+        <div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" role="switch" id="alerta"><label class="form-check-label" for="alerta">Só com ponto de atenção</label></div></fieldset>
+      <button class="btn btn-outline-secondary w-100 mb-3" data-bs-toggle="modal" data-bs-target="#apoio"><i class="bi bi-life-preserver"></i> Rebocadores e amarração</button>
+      <h2 class="titLista">Terminais e serviços</h2>
+      <div id="lista" class="list-group list-group-flush"></div>
+    </div>
+  </aside>
+
+  <main>
+    <section id="vMapa" class="vista">
+      <div id="mapa" aria-label="Mapa do Porto de Santos"></div>
+      <div id="cena" hidden><canvas id="tela" aria-label="Porto de Santos em 3D"></canvas><div id="pins"></div><div id="carregando" class="aviso">Montando o porto em 3D</div></div>
+      <div class="visoes" role="group" aria-label="Visão">
+        <button data-modo="planta" class="on"><i class="bi bi-map"></i>Planta</button><button data-modo="aerea"><i class="bi bi-badge-3d"></i>Aérea</button><button data-modo="drone"><i class="bi bi-send"></i>Drone</button><button data-modo="lateral"><i class="bi bi-distribute-vertical"></i>Lateral</button><button data-modo="barco"><i class="bi bi-water"></i>Barco</button><button data-modo="manobra"><i class="bi bi-life-preserver"></i>Manobra</button><button data-modo="visita"><i class="bi bi-person-walking"></i>Visita técnica</button></div>
+      <div class="comando" id="comando" hidden><button class="btn" id="voar" aria-label="Pausar percurso"><i class="bi bi-pause-fill"></i></button>
+        <div class="trilho"><label for="rota" id="onde"></label><input type="range" class="form-range" id="rota" min="0" max="1000" value="0"></div>
+        <div id="cAlt"><label for="altura">Altura</label><input type="range" class="form-range" id="altura" min="70" max="900" value="260"></div>
+        <button class="btn" id="lado">Margem direita</button></div>
+      <div class="comando" id="barraMan" hidden><button class="btn" id="mToca" aria-label="Pausar manobra"><i class="bi bi-pause-fill"></i></button><button class="btn" id="mAnt" aria-label="Etapa anterior"><i class="bi bi-skip-start-fill"></i></button><button class="btn" id="mProx" aria-label="Próxima etapa"><i class="bi bi-skip-end-fill"></i></button>
+        <div class="trilho"><label for="mTempo" id="mFase"></label><input type="range" class="form-range" id="mTempo" min="0" max="1000" value="0"></div>
+        <button class="btn" id="mVel" aria-label="Velocidade">1x</button><select id="mCam" class="form-select" aria-label="Câmera" hidden><option value="seguir">Ao redor</option><option value="passadico">Passadiço</option><option value="rebocador">Rebocador</option><option value="lancha">Lancha</option></select><button class="btn" id="m3d"></button></div>
+      <div class="luzes btn-group" id="luzes" role="group" aria-label="Iluminação" hidden><button class="btn on" data-luz="dia" aria-label="Dia" title="Dia"><i class="bi bi-sun"></i></button><button class="btn" data-luz="tarde" aria-label="Entardecer" title="Entardecer"><i class="bi bi-sunset"></i></button><button class="btn" data-luz="noite" aria-label="Noite" title="Noite"><i class="bi bi-moon-stars"></i></button></div>
+      <div id="ferr" class="ferramentas btn-group-vertical" role="group" aria-label="Ferramentas do mapa">
+        <button class="btn" id="tudo" title="Ver o porto inteiro" aria-label="Ver o porto inteiro"><i class="bi bi-arrows-fullscreen"></i></button>
+        <button class="btn" id="medir" title="Medir distância" aria-label="Medir distância" aria-pressed="false"><i class="bi bi-rulers"></i></button>
+        <button class="btn" data-bs-toggle="dropdown" title="Camadas" aria-label="Camadas"><i class="bi bi-layers"></i></button>
+        <div class="dropdown-menu dropdown-menu-end p-3" id="camadas">
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="cArea" checked><label class="form-check-label" for="cArea">Contorno das áreas</label></div>
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="cNome" checked><label class="form-check-label" for="cNome">Nomes das regiões</label></div>
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="cRot"><label class="form-check-label" for="cRot">Nomes dos terminais</label></div>
+          <div id="fundos" hidden><hr class="my-2"><label class="form-label" for="fundo">Fundo</label><select id="fundo" class="form-select form-select-sm"><option value="planta">Planta do porto</option><option value="sat">Satélite</option></select></div>
+        </div>
+      </div>
+      <div id="aviso" class="aviso" role="status" hidden></div>
+      <div class="passeio" id="passeio"><button class="btn btn-destaque" id="iniciar"><i class="bi bi-play-fill"></i> Iniciar passeio</button>
+        <div id="controle" hidden><button class="btn" id="ant" aria-label="Parada anterior"><i class="bi bi-chevron-left"></i></button><button class="btn" id="pausa" aria-label="Pausar"><i class="bi bi-pause-fill"></i></button><button class="btn" id="prox" aria-label="Próxima parada"><i class="bi bi-chevron-right"></i></button><span id="parada"></span><button class="btn" id="sair" aria-label="Encerrar passeio"><i class="bi bi-x-lg"></i></button><div class="progress"><div class="progress-bar" id="barra"></div></div></div></div>
+    </section>
+    <section id="vTabela" class="vista rolagem" hidden><div class="table-responsive"><table class="table table-hover align-middle"><thead><tr id="cab"></tr></thead><tbody id="linhas"></tbody></table></div></section>
+    <section id="vIndicadores" class="vista rolagem" hidden><div id="ind"></div></section>
+  </main>
+
+  <aside id="ficha" class="ficha" aria-label="Detalhes do terminal" hidden></aside>
+</div>
+
+<div id="cesta" class="cesta" hidden><span id="cestaTxt"></span><button class="btn btn-destaque btn-sm" id="abrirComp">Comparar</button><button class="btn btn-sm" id="limparComp">Limpar</button></div>
+
+<div class="modal fade" id="comparar" tabindex="-1" aria-labelledby="tComp" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 class="modal-title h4" id="tComp">Comparação de terminais</h2><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div><div class="modal-body"><div class="table-responsive"><table class="table" id="tabComp"></table></div></div></div></div></div>
+
+<div class="modal fade" id="relatorio" tabindex="-1" aria-labelledby="tRel" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 class="modal-title h4" id="tRel">Relatório da visita técnica</h2><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div><div class="modal-body" id="corpoRel"></div><div class="modal-footer"><button class="btn btn-destaque" id="copiar">Copiar relatório</button></div></div></div></div>
+
+<div class="modal fade" id="apoio" tabindex="-1" aria-labelledby="tApo" aria-hidden="true"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 class="modal-title h4" id="tApo">Rebocadores e amarração</h2><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div><div class="modal-body"><p>Estas empresas atendem navios em vários berços. Por isso, não têm um ponto fixo no mapa.</p><div id="listaApoio"></div></div></div></div></div>
+
+<div class="modal fade" id="ajuda" tabindex="-1" aria-labelledby="tAj" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 class="modal-title h4" id="tAj">Como usar e fontes</h2><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div><div class="modal-body">
+<h3>Navegação</h3><p>Arraste o mapa, aproxime com a roda do mouse ou com dois dedos e clique em um hotspot para abrir a ficha. Os filtros valem para o mapa, a tabela, os indicadores e o passeio guiado. Para comparar até três terminais, use o botão Comparar na ficha.</p>
+<p>Atalhos: <kbd>/</kbd> busca, <kbd>←</kbd> <kbd>→</kbd> terminal anterior e próximo, <kbd>Esc</kbd> fecha a ficha.</p>
+<h3>Visões</h3><p><b>Planta:</b> mapa de cima, com filtros e régua. <b>Aérea:</b> porto em 3D; arraste para girar e aproxime à vontade. <b>Drone:</b> sobrevoo do canal, com altura ajustável. <b>Lateral:</b> o cais visto de frente, por margem. <b>Barco:</b> a mesma rota no nível da água. <b>Manobra:</b> a rota do navio, dos rebocadores e da lancha do prático, etapa por etapa, com equipamentos e checklist das normas. <b>Visita técnica:</b> roteiro com paradas, itens para observar, anotações e relatório.</p><p>No 3D, armazéns, tanques, contêineres, navios, morros e prédios são ilustrativos. A posição e o contorno das áreas vêm da base; a quantidade e o tamanho dos equipamentos não são os reais.</p>
+<h3>Precisão</h3><p>As posições vêm da planta oficial de 2020, georreferenciada, com erro estimado de 100 a 150 metros. A divisão entre áreas coladas é aproximada. Uso didático, não náutico nem jurídico. Os itens com a marca "Conferido em dezembro de 2026" tiveram a situação checada. O fluxo da operação é o típico daquela carga, não o de um terminal específico.</p>
+<p>A camada de satélite aparece no botão de camadas quando o sistema roda em um site próprio, com acesso à internet.</p>
+<h3>Sobre a manobra</h3><p>O ponto de embarque do prático e as regras vêm das normas citadas em cada item. O traçado no canal, a base dos rebocadores, o local do giro, os tempos e a posição de cada rebocador são ilustrativos.</p><h3>Fontes</h3><ul><li><a href="https://www.gov.br/transportes/pt-br/imagens/2020/PDZ_BRSSZ_Julho_2020.pdf">Plano de Desenvolvimento e Zoneamento do Porto de Santos, 2020</a>: áreas, contratos e contornos</li><li><a href="https://www.gov.br/antaq/pt-br/central-de-conteudos/informacoes-geograficas">ANTAQ, base geográfica, maio de 2025</a>: terminais privados</li><li><a href="https://pli.semil.sp.gov.br/wp-content/uploads/2026/04/plisp-d3-tomo-3-portos-rev07-02042026.pdf">Plano de Logística e Investimentos de São Paulo, abril de 2026</a>: volumes, berços e capacidades</li><li><a href="https://www.portodesantos.com.br/wp-content/uploads/8.-Apendice-5-%E2%80%93-Termo-de-Referencia-Area-SSZ-35.2.pdf">Autoridade Portuária de Santos, termo de referência do Saboó, 2025</a>: divisão atual do Saboó</li></ul>
+</div></div></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="dados/base.js"></script>
+<script src="dados/terminais.js"></script>
+<script src="dados/apoio.js"></script>
+<script src="dados/visita.js"></script>
+<script src="dados/manobra.js"></script>
+<script src="js/manobra.js"></script>
+<script src="js/cena.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
